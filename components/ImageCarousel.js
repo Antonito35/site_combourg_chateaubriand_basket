@@ -4,12 +4,11 @@ import ImageZoom from "./ImageZoom";
 
 const images = [
   "/images/bientot la reprise.png",
-  //"/images/match1.png",
-  //"/images/match2.png",
-  //"/images/match3.png",
- // "/images/match4.png",
-  //"/images/match5.png",
-  //"/images/match6.png",
+  //"/images/match1.jpg",
+  //"/images/match2.jpg",
+  //"/images/match3.jpg",
+ // "/images/match4.jpg",
+  //"/images/match5.jpg",
 ];
 
 export function ImageCarousel() {
