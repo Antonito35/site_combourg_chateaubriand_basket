@@ -3,12 +3,12 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import ImageZoom from "./ImageZoom";
 
 const images = [
-  "/images/bientot la reprise.png",
-  //"/images/match1.jpg",
-  //"/images/match2.jpg",
-  //"/images/match3.jpg",
- // "/images/match4.jpg",
-  //"/images/match5.jpg",
+  //images/bientot la reprise.jpg",
+  "/images/match1.jpg",
+  "/images/match2.jpg",
+  "/images/match3.jpg",
+  "/images/match4.jpg",
+  "/images/match5.jpg",
 ];
 
 export function ImageCarousel() {
