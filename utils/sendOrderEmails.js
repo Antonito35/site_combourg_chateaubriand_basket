@@ -22,10 +22,21 @@ function getTransporter() {
   })
 }
 
+// Échappe les caractères HTML des données saisies par le client avant de les insérer dans un e-mail
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+
+// Les articles du panier (metadata) ont un `name` ; les lignes Stripe ont un `description`
 function formatOrderItemsList(orderDetails) {
   return (orderDetails || [])
     .map((item) => {
-      if (item.name || item.price) {
+      if (item.name) {
         const qty = item.qty || item.quantity || 1
         const price = item.price != null ? item.price : item.amount_total ? item.amount_total / 100 : 0
         const descriptors = []
@@ -33,12 +44,12 @@ function formatOrderItemsList(orderDetails) {
         if (item.size) descriptors.push(item.size)
         if (item.flocking) descriptors.push(item.flocking)
         const desc = descriptors.length ? ` (${descriptors.join(" • ")})` : ""
-        return `\n        <li style="margin-bottom: 10px;">${qty} × ${item.name}${desc} — ${price}€</li>`
+        return `\n        <li style="margin-bottom: 10px;">${escapeHtml(qty)} × ${escapeHtml(item.name)}${escapeHtml(desc)} — ${escapeHtml(price)}€</li>`
       }
       const descText = item.description || (item.price && item.price.product && item.price.product.name) || "Article"
       const amount = item.amount_total ? item.amount_total / 100 : item.price && item.price.unit_amount ? item.price.unit_amount / 100 : 0
       const qty = item.quantity || 1
-      return `\n        <li style="margin-bottom: 10px;">${qty} × ${descText} — ${amount}€</li>`
+      return `\n        <li style="margin-bottom: 10px;">${escapeHtml(qty)} × ${escapeHtml(descText)} — ${escapeHtml(amount)}€</li>`
     })
     .join("")
 }
@@ -46,7 +57,7 @@ function formatOrderItemsList(orderDetails) {
 function formatOrderShortLines(orderDetails) {
   return (orderDetails || [])
     .map((item) => {
-      if (item.name || item.price) {
+      if (item.name) {
         const qty = item.qty || item.quantity || 1
         const descriptors = []
         if (item.size) descriptors.push(`taille ${item.size}`)
@@ -112,11 +123,11 @@ export async function sendOrderEmails(sessionId) {
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h1 style="color: #2a4363;">Nouvelle commande reçue</h1>
-        <p><strong>Prénom du client :</strong> ${customerFirstName || ""}</p>
-        <p><strong>Nom du client :</strong> ${customerName || ""}</p>
-        <p><strong>Email du client :</strong> ${customerEmail}</p>
-        <p><strong>Téléphone du client :</strong> ${customerPhone || "N/A"}</p>
-        <p><strong>Adresse du client :</strong> ${customerAddress}</p>
+        <p><strong>Prénom du client :</strong> ${escapeHtml(customerFirstName)}</p>
+        <p><strong>Nom du client :</strong> ${escapeHtml(customerName)}</p>
+        <p><strong>Email du client :</strong> ${escapeHtml(customerEmail)}</p>
+        <p><strong>Téléphone du client :</strong> ${escapeHtml(customerPhone || "N/A")}</p>
+        <p><strong>Adresse du client :</strong> ${escapeHtml(customerAddress)}</p>
 
         <h2 style="color: #2a4363;">Détails de la commande :</h2>
         <ul style="list-style-type: none; padding: 0;">
@@ -146,7 +157,7 @@ export async function sendOrderEmails(sessionId) {
       to: customerEmail,
       subject: "Confirmation de votre commande - Club de Basket Combourg",
       text: `Nous avons bien reçu votre commande.\n\n${orderShortLines}\n\nTotal: ${total}€\n\nMerci de votre confiance.`,
-      html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><p>Nous avons bien reçu votre commande.</p><p><strong>Récapitulatif :</strong></p><pre style="white-space: pre-wrap;">${orderShortLines}</pre><p><strong>Total :</strong> ${total}€</p><p>Merci de votre confiance.</p></div>`,
+      html: `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;"><p>Nous avons bien reçu votre commande.</p><p><strong>Récapitulatif :</strong></p><pre style="white-space: pre-wrap;">${escapeHtml(orderShortLines)}</pre><p><strong>Total :</strong> ${total}€</p><p>Merci de votre confiance.</p></div>`,
     }
 
     try {

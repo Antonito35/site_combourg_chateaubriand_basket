@@ -5,12 +5,13 @@ import { loadStripe } from '@stripe/stripe-js'
 import Link from "next/link";
 import Layout from "../components/Layout";
 import ProductCard from "../components/ProductCard";
+import { products } from "../utils/products";
 
 // ====================================================================
 // START: CheckoutForm COMPONENT (avec la correction de la logique de paiement)
 // ====================================================================
 
-function CheckoutForm({ cart, cartTotal, useMock }) {
+function CheckoutForm({ cart, cartTotal }) {
   const [name, setName] = useState("")
   const [firstName, setFirstName] = useState("")
   const [email, setEmail] = useState("")
@@ -38,12 +39,12 @@ function CheckoutForm({ cart, cartTotal, useMock }) {
 
     setProcessing(true)
     try {
+      // Le prix n'est pas envoyé : le serveur le recalcule à partir du catalogue
       const payloadCart = cart.map((it) => ({
-        name: it.name,
+        productId: it.productId,
         color: it.color,
         size: it.size,
         flocking: it.flocking,
-        price: it.price,
         qty: it.qty || 1,
       }))
       // Build structured customer info and validate required fields
@@ -71,26 +72,7 @@ function CheckoutForm({ cart, cartTotal, useMock }) {
         return
       }
 
-      // --- 1. Mode Mock (si demandé) ---
-      if (useMock) {
-        try {
-          const mockRes = await fetch('/api/mock-create-checkout-session', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cart: payloadCart, customerInfo }),
-          })
-          const mockData = await mockRes.json()
-          // Redirection directe vers la page de succès pour la simulation
-          window.location.href = `/success?session_id=${mockData.id}`
-        } catch (errMock) {
-          console.error('mock fallback failed', errMock)
-          alert('Erreur lors du mock payment: ' + (errMock.message || errMock))
-        }
-        setProcessing(false)
-        return
-      }
-
-      // --- 2. Mode Production (Appel API Stripe Réel) ---
+      // --- 1. Création de la session de paiement Stripe ---
       console.log('[checkout] Calling /api/create-checkout-session...')
       const res = await fetch('/api/create-checkout-session', {
         method: 'POST',
@@ -105,7 +87,7 @@ function CheckoutForm({ cart, cartTotal, useMock }) {
       // 🛑 GESTION D'ERREUR CRITIQUE : Arrêtez si l'API a échoué (400 ou 500)
       if (!res.ok || !data.id) {
         console.error('create-checkout-session failed:', data)
-        alert(`Erreur lors de la création de la session de paiement.\nDétails: ${data.message || 'Erreur inconnue'}\nVérifiez les logs Vercel/Terminal.`)
+        alert(`Erreur lors de la création de la session de paiement.\n${data.message || 'Veuillez réessayer.'}`)
         setProcessing(false)
         return
       }
@@ -193,161 +175,6 @@ function CheckoutForm({ cart, cartTotal, useMock }) {
 // END: CheckoutForm COMPONENT
 // ====================================================================
 
-const products = [
-  // T-shirts coton
-  { id: 1, name: "T-shirt coton logo coeur", price: 14, images: [
-      "/images/img boutique/t-shirt coton/devant t-shirt logo coeur blanc.png",
-      "/images/img boutique/t-shirt coton/dos t-shirt logo coeur blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/t-shirt coton/devant t-shirt logo coeur blanc.png",
-        "/images/img boutique/t-shirt coton/dos t-shirt logo coeur blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/t-shirt coton/devant t-shirt logo coeur noir.png",
-        "/images/img boutique/t-shirt coton/dos t-shirt logo coeur noir.png",
-      ]
-    }, category: "tshirt-coton" },
-  { id: 2, name: "T-shirt coton logo dos", price: 18, images: [
-      "/images/img boutique/t-shirt coton/devant t-shirt logo dos blanc.png",
-      "/images/img boutique/t-shirt coton/dos t-shirt logo dos blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/t-shirt coton/devant t-shirt logo dos blanc.png",
-        "/images/img boutique/t-shirt coton/dos t-shirt logo dos blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/t-shirt coton/devant t-shirt logo dos noir.png",
-        "/images/img boutique/t-shirt coton/dos t-shirt logo dos noir.png",
-      ]
-    }, category: "tshirt-coton" },
-
-  // T-shirts sport
-  { id: 3, name: "T-shirt sport logo coeur", price: 15, images: [
-      "/images/img boutique/t-shirt sport/devant t-shirt logo coeur blanc.png",
-      "/images/img boutique/t-shirt sport/dos t-shirt logo coeur blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/t-shirt sport/devant t-shirt logo coeur blanc.png",
-        "/images/img boutique/t-shirt sport/dos t-shirt logo coeur blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/t-shirt sport/devant t-shirt logo coeur noir.png",
-        "/images/img boutique/t-shirt sport/dos t-shirt logo coeur noir.png",
-      ]
-    }, category: "tshirt-sport" },
-  { id: 4, name: "T-shirt sport logo dos", price: 19, images: [
-      "/images/img boutique/t-shirt sport/devant t-shirt logo dos blanc.png",
-      "/images/img boutique/t-shirt sport/dos t-shirt logo dos blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/t-shirt sport/devant t-shirt logo dos blanc.png",
-        "/images/img boutique/t-shirt sport/dos t-shirt logo dos blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/t-shirt sport/devant t-shirt logo dos noir.png",
-        "/images/img boutique/t-shirt sport/dos t-shirt logo dos noir.png",
-      ]
-    }, category: "tshirt-sport" },
-
-  // Sweats à capuche
-  { id: 5, name: "Sweat à capuche logo coeur", price: 32, images: [
-      "/images/img boutique/sweat a capuche/devant sweat a capuche logo coeur.png",
-      "/images/img boutique/sweat a capuche/dos sweat a capuche logo coeur.png",
-  // Sweats à capuche
-    ], category: "sweat-capuche" },
-  { id: 6, name: "Sweat à capuche logo dos", price: 36, images: [
-      "/images/img boutique/sweat a capuche/devant sweat a capuche logo dos.png",
-      "/images/img boutique/sweat a capuche/dos sweat a capuche logo dos.png",
-    ], category: "sweat-capuche" },
-  { id: 7, name: "Sweat zippé logo coeur", price: 38, images: [
-      "/images/img boutique/sweat zippé/devant sweat zippé logo coeur blanc.png",
-      "/images/img boutique/sweat zippé/dos sweat zippé logo coeur blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/sweat zippé/devant sweat zippé logo coeur blanc.png",
-        "/images/img boutique/sweat zippé/dos sweat zippé logo coeur blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/sweat zippé/devant sweat zippé logo coeur noir.png",
-        "/images/img boutique/sweat zippé/dos sweat zippé logo coeur noir.png",
-      ]
-    }, category: "sweat-capuche" },
-  { id: 8, name: "Sweat zippé logo dos", price: 38, images: [
-      "/images/img boutique/sweat zippé/devant sweat zippé logo dos blanc.png",
-      "/images/img boutique/sweat zippé/dos sweat zippé logo dos blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/sweat zippé/devant sweat zippé logo dos blanc.png",
-        "/images/img boutique/sweat zippé/dos sweat zippé logo dos blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/sweat zippé/devant sweat zippé logo dos noir.png",
-        "/images/img boutique/sweat zippé/dos sweat zippé logo dos noir.png",
-      ]
-    }, category: "sweat-capuche" },
-
-  // Jogging
-  { id: 9, name: "Jogging", price: 36, images: [
-      "/images/img boutique/jogging/jogging noir.png",
-    ], category: "jogging" },
-
-  // Débardeurs coton
-  { id: 10, name: "Débardeur coton logo coeur", price: 14, images: [
-      "/images/img boutique/debardeur logo coeur/devant debardeur logo coueur blanc.png",
-      "/images/img boutique/debardeur logo coeur/dos debardeur logo coueur blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/debardeur logo coeur/devant debardeur logo coueur blanc.png",
-        "/images/img boutique/debardeur logo coeur/dos debardeur logo coueur blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/debardeur logo coeur/devant debardeur logo coueur noir.png",
-        "/images/img boutique/debardeur logo coeur/dos debardeur logo coueur noir.png",
-      ]
-    }, category: "debardeur-coton" },
-  { id: 11, name: "Débardeur coton logo dos", price: 18, images: [
-      "/images/img boutique/debardeur logo dos/devant debardeur logo dos blanc.png",
-      "/images/img boutique/debardeur logo dos/dos debardeur logo dos blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/debardeur logo dos/devant debardeur logo dos blanc.png",
-        "/images/img boutique/debardeur logo dos/dos debardeur logo dos blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/debardeur logo dos/devant debardeur logo dos noir.png",
-        "/images/img boutique/debardeur logo dos/dos debardeur logo dos noir.png",
-      ]
-    }, category: "debardeur-coton" },
-
-  // Débardeurs sport (utilisent les mêmes images que les débardeurs coton)
-  { id: 12, name: "Débardeur sport logo coeur", price: 14, images: [
-      "/images/img boutique/debardeur logo coeur/devant debardeur logo coueur blanc.png",
-      "/images/img boutique/debardeur logo coeur/dos debardeur logo coueur blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/debardeur logo coeur/devant debardeur logo coueur blanc.png",
-        "/images/img boutique/debardeur logo coeur/dos debardeur logo coueur blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/debardeur logo coeur/devant debardeur logo coueur noir.png",
-        "/images/img boutique/debardeur logo coeur/dos debardeur logo coueur noir.png",
-      ]
-    }, category: "debardeur-sport" },
-  { id: 13, name: "Débardeur sport logo dos", price: 18, images: [
-      "/images/img boutique/debardeur logo dos/devant debardeur logo dos blanc.png",
-      "/images/img boutique/debardeur logo dos/dos debardeur logo dos blanc.png",
-    ], colors: ["Blanc","Noir"], imagesByColor: {
-      Blanc: [
-        "/images/img boutique/debardeur logo dos/devant debardeur logo dos blanc.png",
-        "/images/img boutique/debardeur logo dos/dos debardeur logo dos blanc.png",
-      ],
-      Noir: [
-        "/images/img boutique/debardeur logo dos/devant debardeur logo dos noir.png",
-        "/images/img boutique/debardeur logo dos/dos debardeur logo dos noir.png",
-      ]
-    }, category: "debardeur-sport" },
-];
 
 export default function Boutique() {
   // Dédupliquer par id (prévention en cas d'entrée dupliquée)
@@ -358,7 +185,6 @@ export default function Boutique() {
   const cartRef = useRef(null)
   // control cart visibility on small screens
   const [cartVisible, setCartVisible] = useState(false)
-  const [useMock, setUseMock] = useState(false)
 
   const addToCart = (product, color, size, flocking, customPrice = null) => {
     const key = `${product.id}::${color}::${size}::${flocking}`
@@ -481,7 +307,6 @@ export default function Boutique() {
                     <CheckoutForm
                       cart={cart}
                       cartTotal={cartTotal}
-                      useMock={useMock}
                     />
                   </div>
                 </div>

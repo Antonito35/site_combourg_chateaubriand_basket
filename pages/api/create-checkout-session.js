@@ -1,89 +1,120 @@
 import Stripe from "stripe"
+import { getProduct, getUnitPrice, SIZES, DEFAULT_COLORS } from "../../utils/products"
+
+const MAX_QTY_PER_ITEM = 20
+const MAX_ITEMS = 30
+// Stripe limite chaque valeur de metadata à 500 caractères
+const METADATA_MAX = 500
+
+// Tronque les champs texte du client pour éviter les valeurs démesurées
+function cleanText(value, max = 200) {
+  return String(value || "").trim().slice(0, max)
+}
+
+// Reconstruit chaque article à partir du catalogue serveur.
+// Le prix envoyé par le navigateur est ignoré. Renvoie null si un article est invalide.
+function buildServerCart(cart) {
+  const items = []
+  for (const raw of cart) {
+    const product = getProduct(raw && raw.productId)
+    if (!product) return null
+
+    const color = String(raw.color || "")
+    const size = String(raw.size || "")
+    const flocking = String(raw.flocking || "").toUpperCase()
+    const qty = Number(raw.qty || 1)
+
+    if (!(product.colors || DEFAULT_COLORS).includes(color)) return null
+    if (!(product.sizes || SIZES).includes(size)) return null
+    if (!/^[A-Z]{2}$/.test(flocking)) return null
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ITEM) return null
+
+    items.push({
+      name: product.name,
+      color,
+      size,
+      flocking,
+      price: getUnitPrice(product, size),
+      qty,
+    })
+  }
+  return items
+}
 
 export default async function handler(req, res) {
-  // Nettoie la clé d'environnement pour éviter les espaces ou guillemets parasites
-  const rawKey = process.env.STRIPE_SECRET_KEY || ''
-  const stripeSecret = rawKey.trim().replace(/^\"|\"$/g, '')
-  // Log masqué pour debug local sans exposer la clé complète
-  const masked = stripeSecret ? `${stripeSecret.slice(0,6)}...${stripeSecret.slice(-4)}` : '<empty>'
-  console.log('[create-checkout-session] stripeSecret (masked):', masked)
-  if (stripeSecret && !/^sk_(test|live)_/.test(stripeSecret)) {
-    console.warn('[create-checkout-session] Warning: STRIPE_SECRET_KEY does not look like a standard Stripe key prefix (sk_test_ or sk_live_)')
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST")
+    res.status(405).end("Method Not Allowed")
+    return
   }
+
+  // Nettoie la clé d'environnement pour éviter les espaces ou guillemets parasites
+  const rawKey = process.env.STRIPE_SECRET_KEY || ""
+  const stripeSecret = rawKey.trim().replace(/^\"|\"$/g, "")
   if (!stripeSecret) {
-    res.status(500).json({ statusCode: 500, message: "STRIPE_SECRET_KEY not set in environment" })
+    console.error("[create-checkout-session] STRIPE_SECRET_KEY not set in environment")
+    res.status(500).json({ statusCode: 500, message: "Le paiement est momentanément indisponible." })
     return
   }
 
   const stripe = new Stripe(stripeSecret)
 
-  if (req.method === "POST") {
-    try {
-      // Log incoming body to help debug locally (will appear in terminal)
-      console.log('[create-checkout-session] incoming body:', req.body)
+  try {
+    const { cart, customerInfo = {} } = req.body || {}
 
-      const { cart, customerInfo } = req.body || {}
-
-      if (!cart || !Array.isArray(cart) || cart.length === 0) {
-        res.status(400).json({ statusCode: 400, message: 'Cart is empty or invalid' })
-        return
-      }
-
-      // sanitize/normalize items
-      const lineItems = cart.map((item) => {
-        const price = Number(item.price || 0)
-        const qty = Number(item.qty || 1)
-        return {
-          price,
-          qty,
-          name: String(item.name || 'Article')
-        }
-      })
-
-      const session = await stripe.checkout.sessions.create({
-        payment_method_types: ["card"],
-        line_items: lineItems.map((item, idx) => ({
-          price_data: {
-            currency: "eur",
-            product_data: {
-              // include color/size/flocking in product name for clarity
-              name: `${item.name}${cart[idx]?.color ? ` (${cart[idx].color})` : ''}${cart[idx]?.size ? ` - ${cart[idx].size}` : ''}${cart[idx]?.flocking ? ` - ${cart[idx].flocking}` : ''}`,
-            },
-            unit_amount: Math.max(0, Math.round(item.price * 100)),
-          },
-          quantity: Math.max(1, Math.round(item.qty)),
-        })),
-        mode: "payment",
-        success_url: `${req.headers.origin}/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${req.headers.origin}/boutique`,
-        customer_email: customerInfo?.email,
-        metadata: {
-          customerName: customerInfo?.name,
-          customerFirstName: customerInfo?.firstName,
-          customerPhone: customerInfo?.phone,
-          customerCity: customerInfo?.city,
-          customerPostalCode: customerInfo?.postalCode,
-          customerAddressLine: customerInfo?.addressLine,
-          // attach entire cart as JSON so the webhook/email can show full item details
-          cart: JSON.stringify(cart || []),
-        },
-      })
-
-      console.log('[create-checkout-session] Session created successfully:', session.id)
-      res.status(200).json({ id: session.id })
-    } catch (err) {
-      // Do not simulate success on authentication or other errors; return proper 500 so client shows an error.
-      console.error('[create-checkout-session] error:', err)
-      try {
-        console.error('[create-checkout-session] err.type:', err && err.type)
-        console.error('[create-checkout-session] err.code:', err && err.code)
-        console.error('[create-checkout-session] err.rawType:', err && err.rawType)
-      } catch (e) {}
-      res.status(500).json({ statusCode: 500, message: err && (err.message || 'Internal server error') })
+    if (!Array.isArray(cart) || cart.length === 0 || cart.length > MAX_ITEMS) {
+      res.status(400).json({ statusCode: 400, message: "Panier vide ou invalide." })
+      return
     }
-  } else {
-    res.setHeader("Allow", "POST")
-    res.status(405).end("Method Not Allowed")
+
+    const items = buildServerCart(cart)
+    if (!items) {
+      res.status(400).json({ statusCode: 400, message: "Un article du panier est invalide. Merci de vider le panier et de recommencer." })
+      return
+    }
+
+    const customerEmail = cleanText(customerInfo.email, 254)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+      res.status(400).json({ statusCode: 400, message: "Adresse e-mail invalide." })
+      return
+    }
+
+    // Le panier détaillé sert aux e-mails de commande. S'il dépasse la limite Stripe,
+    // on ne l'attache pas : les e-mails utiliseront alors les lignes Stripe (qui contiennent aussi couleur/taille/flocage).
+    const cartJson = JSON.stringify(items)
+
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ["card"],
+      line_items: items.map((item) => ({
+        price_data: {
+          currency: "eur",
+          product_data: {
+            name: `${item.name} (${item.color}) - ${item.size} - ${item.flocking}`,
+          },
+          unit_amount: Math.round(item.price * 100),
+        },
+        quantity: item.qty,
+      })),
+      mode: "payment",
+      success_url: `${req.headers.origin}/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${req.headers.origin}/boutique`,
+      customer_email: customerEmail,
+      metadata: {
+        customerName: cleanText(customerInfo.name),
+        customerFirstName: cleanText(customerInfo.firstName),
+        customerPhone: cleanText(customerInfo.phone, 30),
+        customerCity: cleanText(customerInfo.city),
+        customerPostalCode: cleanText(customerInfo.postalCode, 10),
+        customerAddressLine: cleanText(customerInfo.addressLine, 300),
+        ...(cartJson.length <= METADATA_MAX ? { cart: cartJson } : {}),
+      },
+    })
+
+    console.log("[create-checkout-session] Session created:", session.id)
+    res.status(200).json({ id: session.id })
+  } catch (err) {
+    // Détails techniques uniquement dans les logs serveur, message générique pour le visiteur
+    console.error("[create-checkout-session] error:", err && err.type, err && err.code, err && err.message)
+    res.status(500).json({ statusCode: 500, message: "Impossible de créer le paiement. Veuillez réessayer plus tard." })
   }
 }
-
