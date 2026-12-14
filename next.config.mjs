@@ -9,6 +9,14 @@ const nextConfig = {
   env: {
     PAYPAL_CLIENT_ID: process.env.PAYPAL_CLIENT_ID,
   },
+  images: {
+    // "?v=N" sur les visuels boutique = forcer le rechargement quand on remplace
+    // une image en gardant le même nom de fichier (incrémenter N à chaque refonte).
+    localPatterns: [
+      { pathname: "/**", search: "" },
+      { pathname: "/images/**", search: "?v=2" },
+    ],
+  },
   turbopack: {
     root: __dirname,
   },
